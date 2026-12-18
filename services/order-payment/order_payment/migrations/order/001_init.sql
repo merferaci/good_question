@@ -52,8 +52,10 @@ CREATE TABLE idempotency_keys (
     request_hash varchar(64) NOT NULL,
     order_id varchar(36) NOT NULL REFERENCES orders(id),
     response jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, key)
 );
+CREATE INDEX ix_idempotency_keys_created_at ON idempotency_keys(created_at);
 CREATE TABLE order_history (
     id varchar(36) PRIMARY KEY,
     order_id varchar(36) NOT NULL REFERENCES orders(id),

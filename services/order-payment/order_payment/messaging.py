@@ -15,9 +15,15 @@ log = logging.getLogger(__name__)
 
 
 EventType = Literal[
-    "payment.requested", "payment.completed", "payment.failed", "payment.refund.requested"
+    "payment.requested", "payment.completed", "payment.failed", "payment.refund.requested", "order.status.changed",
 ]
 
+class OrderStatusData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    order_id: UUID = Field(alias="orderId")
+    status: str = Field(min_length=1, max_length=30)
+    reason: str = Field(min_length=1, max_length=100)
 
 class PaymentData(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
@@ -34,7 +40,7 @@ class Event(BaseModel):
     event_id: UUID = Field(default_factory=uuid4, alias="eventId")
     event_type: EventType = Field(alias="eventType")
     occurred_at: AwareDatetime = Field(default_factory=utcnow, alias="occurredAt")
-    data: PaymentData
+    data: PaymentData | OrderStatusData
 
     def wire(self) -> dict:
         return self.model_dump(mode="json", by_alias=True)
@@ -59,6 +65,7 @@ DEAD_QUEUE = "payments.dead"
 QUEUES = {
     "orders.payments": ("payment.completed", "payment.failed"),
     "payments.commands": ("payment.requested", "payment.refund.requested"),
+    "orders.events": ("order.status.changed",),
 }
 
 

@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from order_payment.messaging import Event, PaymentData, enqueue
+from order_payment.messaging import Event, OrderStatusData, PaymentData, enqueue
 from order_payment.orders import models as m
 from order_payment.shared import DomainError, InvalidEvent, advisory_lock, process_once
 
@@ -35,6 +35,28 @@ class OrderService:
     def __init__(self, sessions, catalog):
         self.sessions = sessions
         self.catalog = catalog
+    @staticmethod
+    def _enqueue_status_changed(session, order, reason: str) -> None:
+        enqueue(
+            session,
+            m.Outbox,
+            Event(
+                event_type="order.status.changed",
+                data=OrderStatusData(
+                    order_id=order.id,
+                    status=order.status,
+                    reason=reason,
+                ),
+            ),
+        )
+    
+    def cleanup_idempotency_keys(self, ttl_hours: int = 24) -> int:
+        with self.sessions.begin() as session:
+            cutoff = session.scalar(select(func.clock_timestamp())) - timedelta(hours=ttl_hours)
+            result = session.execute(
+                delete(m.IdempotencyKey).where(m.IdempotencyKey.created_at < cutoff)
+            )
+            return result.rowcount
 
     @staticmethod
     def _cart(session, user: str) -> list[CartLine]:
@@ -184,6 +206,7 @@ class OrderService:
                 message=f"Заказ {order.id}: {order.status} ({reason})",
             )
         )
+        OrderService._enqueue_status_changed(session, order, reason)
 
     @staticmethod
     def _serialize(session, order) -> dict:
