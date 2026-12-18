@@ -453,3 +453,21 @@ def test_api_cart_orders_history_and_ownership(system):
         assert replay.headers["Idempotency-Replayed"] == "true"
         assert client.delete("/cart/items/MILK", headers=headers).status_code == 204
         assert client.get("/cart", headers=headers).json()["items"] == []
+
+
+def test_notifications_endpoint_exposes_payment_result(system):
+    from fastapi.testclient import TestClient
+
+    from order_payment.orders.api import create_app
+
+    prepare(system)
+    order = checkout(system)
+    complete(system, order)
+    app = create_app(sessions=system.order_sessions, catalog=system.catalog)
+    headers = {"X-User-Id": "u", "X-User-Role": "user"}
+    with TestClient(app) as client:
+        response = client.get("/notifications", headers=headers)
+    assert response.status_code == 200
+    notifications = response.json()
+    assert len(notifications) == 2
+    assert {item["order_id"] for item in notifications} == {order["id"]}

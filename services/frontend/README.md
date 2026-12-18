@@ -105,3 +105,17 @@ docker run --rm -p 8080:80 semerochka-frontend
 - [ ] Администратор может создать и изменить товар.
 - [ ] Пользователь без admin-роли не может выполнять административные операции.
 - [ ] Ошибки `401`, `403`, `409`, `422` отображаются понятно.
+
+## Current Order API contract
+
+This section supersedes earlier notes in this file that describe cart and notification routes as pending agreement. The routes are implemented in `services/order-payment/order_payment/orders/api.py`:
+
+- Cart: `GET /cart`, `POST /cart/items`, `PUT /cart/items/{sku}`, `DELETE /cart/items/{sku}`.
+- Orders: `POST /orders` with `Idempotency-Key`, `GET /orders`, `GET /orders/{order_id}`.
+- History: `GET /orders/{order_id}/history`.
+- Notifications: `GET /notifications`.
+- Stock: `GET /stock/{sku}`; admins change order status through `PATCH /admin/orders/{order_id}/status`.
+
+The cart is stored by Order Service. Catalog Service synchronizes initial stock when a product is created. The frontend calls the Gateway and does not call `/internal/*` routes.
+
+API and business behavior are covered by tests in `services/*/tests`. Docker Compose end-to-end scenarios are available as `bash scripts/demo.sh auth`, `bash scripts/demo.sh catalog-outage`, and `bash scripts/demo.sh broker-outage`.
